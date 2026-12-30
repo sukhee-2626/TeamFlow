@@ -8,6 +8,13 @@
       "when": 1792560274823,
       "tag": "0000_notion_app_user_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798600582648,
+      "tag": "0001_scope_profile_visibility_to_workspaces",
+      "breakpoints": true
     }
   ]
 }
