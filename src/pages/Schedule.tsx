@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { format, isToday, isTomorrow, isPast, isSameDay, isBefore, startOfDay, parseISO } from "date-fns";
 import {
-  CalendarDays, Plus, Trash2, Loader2, CheckCircle2,
+  CalendarDays, Calendar, Plus, Trash2, Loader2, CheckCircle2,
   Circle, Clock, Flag, Briefcase, ListTodo, KanbanSquare, ArrowLeftCircle, ArrowRightCircle,
   GripVertical, Pencil, Settings2,
 } from "lucide-react";
@@ -35,6 +35,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppFooter } from "@/components/layout/AppFooter";
+import { syncAllToCalendar } from "@/lib/calendarSync";
 
 const priorityColor: Record<PersonalTaskPriority, string> = {
   low: "bg-blue-500/15 text-blue-600 border-blue-500/30",
@@ -144,6 +145,30 @@ export default function Schedule() {
   const overdueCount = calendarItems.filter(item =>
     item.task.status !== "completed" && isBefore(startOfDay(item.date), startOfDay(currentTime))
   ).length;
+
+  // All tasks (personal + assigned team tasks) formatted for calendar export.
+  const calendarExportTasks = useMemo(() => [
+    ...tasks.filter(t => t.scheduled_at).map(t => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      scheduled_at: t.scheduled_at,
+      source: "personal" as const,
+      priority: t.priority,
+    })),
+    ...assigned.filter((t: any) => t.deadline).map((t: any) => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      deadline: t.deadline,
+      source: "team" as const,
+      workspace: t.workspace,
+    })),
+  ], [tasks, assigned]);
+
+  const handleSyncCalendar = () => {
+    syncAllToCalendar(calendarExportTasks, { filename: "teamflow-tasks.ics" });
+  };
 
   const submit = async () => {
     if (!title.trim()) return;
@@ -359,6 +384,13 @@ export default function Schedule() {
           <Card className="flex items-center gap-3 p-4">
             <CalendarDays className="h-5 w-5 shrink-0 text-primary" />
             <div><p className="text-xs text-muted-foreground">Planned today</p><p className="font-semibold">{todayItems.length} {todayItems.length === 1 ? "item" : "items"}</p></div>
+          </Card>
+          <Card className="flex items-center gap-3 p-4">
+            <Calendar className="h-5 w-5 shrink-0 text-primary" />
+            <div>
+              <p className="text-xs text-muted-foreground">Sync to calendar</p>
+              <Button size="sm" onClick={handleSyncCalendar} className="mt-1">Export .ics</Button>
+            </div>
           </Card>
           <Card className="flex items-center gap-3 p-4">
             <Flag className="h-5 w-5 shrink-0 text-destructive" />
