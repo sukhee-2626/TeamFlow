@@ -75,6 +75,8 @@ export function generateICS(
     calName?: string;
     calDescription?: string;
     timeZone?: string;
+    /** Minutes before the event to fire a calendar alarm. Defaults to 30. Set to 0 to disable. */
+    alarmMinutes?: number;
   }
 ): string {
   const {
@@ -82,6 +84,7 @@ export function generateICS(
     calName = 'TeamFlow Tasks',
     calDescription = 'Synced from TeamFlow schedule',
     timeZone = 'UTC',
+    alarmMinutes = 30,
   } = opts ?? {};
 
   const dtstamp = formatDateTime(new Date());
@@ -114,6 +117,13 @@ export function generateICS(
     }
     if (ev.url) {
       lines.push(`URL:${ev.url}`);
+    }
+    if (alarmMinutes > 0) {
+      lines.push('BEGIN:VALARM');
+      lines.push('ACTION:DISPLAY');
+      lines.push(`DESCRIPTION:${escapeICSText(ev.title)}`);
+      lines.push(`TRIGGER:-PT${alarmMinutes}M`);
+      lines.push('END:VALARM');
     }
     lines.push('END:VEVENT');
   }
@@ -211,10 +221,13 @@ function escapeICSText(text: string): string {
  */
 export function syncAllToCalendar(
   tasks: TaskLike[],
-  options?: { filename?: string; prodId?: string }
+  options?: { filename?: string; prodId?: string; alarmMinutes?: number }
 ): { events: CalendarEvent[]; ics: string } {
   const events = tasks.map(taskToEvent).filter((e): e is CalendarEvent => e !== null);
-  const ics = generateICS(events, { prodId: options?.prodId });
+  const ics = generateICS(events, {
+    prodId: options?.prodId,
+    alarmMinutes: options?.alarmMinutes,
+  });
   if (options?.filename) {
     downloadICS(ics, options.filename);
   }

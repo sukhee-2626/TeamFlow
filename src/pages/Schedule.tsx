@@ -4,7 +4,7 @@ import { format, isToday, isTomorrow, isPast, isSameDay, isBefore, startOfDay, p
 import {
   CalendarDays, Calendar, Plus, Trash2, Loader2, CheckCircle2,
   Circle, Clock, Flag, Briefcase, ListTodo, KanbanSquare, ArrowLeftCircle, ArrowRightCircle,
-  GripVertical, Pencil, Settings2, Lightbulb, Mail,
+  GripVertical, Pencil, Settings2, Lightbulb, Mail, Bell, BellOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +38,11 @@ import { AppFooter } from "@/components/layout/AppFooter";
 import { syncAllToCalendar } from "@/lib/calendarSync";
 import { AdvancedMLModelManager, toMLTasks } from "@/lib/ml-advanced";
 import { buildEmailDigest, openMailDigest } from "@/lib/emailAutomation";
+import {
+  loadReminderSettings, saveReminderSettings, requestNotificationPermission,
+  notificationPermission, startReminderWatcher, type ReminderSettings,
+} from "@/lib/reminders";
+import { toast } from "sonner";
 
 const priorityColor: Record<PersonalTaskPriority, string> = {
   low: "bg-blue-500/15 text-blue-600 border-blue-500/30",
@@ -67,11 +72,62 @@ export default function Schedule() {
   const [newStageColor, setNewStageColor] = useState("slate");
   const [trainingResult, setTrainingResult] = useState<import("@/lib/ml").ModelTrainingResult | null>(null);
   const [isTraining, setIsTraining] = useState(false);
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(() => loadReminderSettings());
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">(() => notificationPermission());
 
   useEffect(() => {
     const interval = window.setInterval(() => setCurrentTime(new Date()), 30_000);
     return () => window.clearInterval(interval);
   }, []);
+
+  // Real-life reminders: browser notifications for due-soon and overdue tasks.
+  useEffect(() => {
+    if (!reminderSettings.enabled) return;
+    return startReminderWatcher(
+      () => toMLTasks(tasks, assigned),
+      () => reminderSettings
+    );
+  }, [reminderSettings, tasks, assigned]);
+
+  const toggleReminders = async () => {
+    if (reminderSettings.enabled) {
+      const next = { ...reminderSettings, enabled: false };
+      setReminderSettings(next);
+      saveReminderSettings(next);
+      toast("Task alerts disabled");
+      return;
+    }
+    const perm = await requestNotificationPermission();
+    setPermission(perm);
+    if (perm === "granted") {
+      const next = { ...reminderSettings, enabled: true };
+      setReminderSettings(next);
+      saveReminderSettings(next);
+      toast.success("Task alerts enabled", {
+        description: "You'll get browser notifications for due-soon and overdue tasks.",
+      });
+    } else if (perm === "denied") {
+      toast.error("Notifications are blocked", {
+        description: "Allow notifications for this site in your browser settings.",
+      });
+    } else {
+      toast.error("Browser notifications are not supported here");
+    }
+  };
+
+  const handleAddAssignedToPlan = async (t: any) => {
+    const res = await createTask({
+      title: t.title,
+      description: t.description ?? undefined,
+      priority: (t.priority as PersonalTaskPriority) || "medium",
+      scheduled_at: t.deadline ? new Date(t.deadline).toISOString() : null,
+    });
+    if (res?.error) {
+      toast.error(res.error);
+    } else {
+      toast.success("Added to your personal plan", { description: t.title });
+    }
+  };
 
   // form
   const [title, setTitle] = useState("");
@@ -417,7 +473,25 @@ export default function Schedule() {
         backTo="/dashboard"
         backLabel="Back to dashboard"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={reminderSettings.enabled ? "default" : "outline"}
+              onClick={toggleReminders}
+              title={
+                reminderSettings.enabled
+                  ? "Task alerts are on — click to turn off"
+                  : permission === "denied"
+                  ? "Notifications blocked in browser settings"
+                  : "Enable browser alerts for due-soon and overdue tasks"
+              }
+            >
+              {reminderSettings.enabled ? (
+                <Bell className="h-4 w-4 mr-2" />
+              ) : (
+                <BellOff className="h-4 w-4 mr-2" />
+              )}
+              {reminderSettings.enabled ? "Alerts on" : "Enable alerts"}
+            </Button>
             <Button variant="outline" onClick={handleMailPlan}>
               <Mail className="h-4 w-4 mr-2" />Mail my plan
             </Button>
@@ -641,9 +715,20 @@ export default function Schedule() {
                 <Card key={t.id} className="p-4 flex items-start gap-3">
                   <div className="mt-1"><Briefcase className="h-4 w-4 text-primary" /></div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <h3 className="font-medium">{t.title}</h3>
-                      <Badge variant="outline">{t.status}</Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">{t.status}</Badge>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => handleAddAssignedToPlan(t)}
+                          title="Copy this team task into your personal plan"
+                        >
+                          <Plus className="h-3.5 w-3.5 mr-1" />Add to my plan
+                        </Button>
+                      </div>
                     </div>
                     {t.description && <p className="text-sm text-muted-foreground mt-1">{t.description}</p>}
                     <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
