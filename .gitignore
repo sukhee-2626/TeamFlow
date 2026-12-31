@@ -13,6 +13,9 @@ dist-ssr
 *.local
 *.apk
 *.aab
+*.keystore
+*.jks
+keystore.properties
 
 # Editor directories and files
 .vscode/*

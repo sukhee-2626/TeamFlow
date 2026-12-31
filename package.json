@@ -9,8 +9,10 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
+    "android:assets": "node scripts/generate-brand-assets.mjs",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "npm run build && cap sync android && cd android && gradlew.bat assembleDebug"
+    "android:apk": "npm run build && cap sync android && cd android && gradlew.bat assembleDebug",
+    "android:release": "npm run android:assets && npm run build && cap sync android && cd android && gradlew.bat bundleRelease assembleRelease"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
@@ -89,6 +91,7 @@
     "lovable-tagger": "^1.1.13",
     "postcss": "^8.5.6",
     "postgres": "^3.4.9",
+    "sharp": "^0.35.6",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
