@@ -4,7 +4,7 @@ import { format, isToday, isTomorrow, isPast, isSameDay, isBefore, startOfDay, p
 import {
   CalendarDays, Calendar, Plus, Trash2, Loader2, CheckCircle2,
   Circle, Clock, Flag, Briefcase, ListTodo, KanbanSquare, ArrowLeftCircle, ArrowRightCircle,
-  GripVertical, Pencil, Settings2, Lightbulb,
+  GripVertical, Pencil, Settings2, Lightbulb, Mail,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { AppFooter } from "@/components/layout/AppFooter";
 import { syncAllToCalendar } from "@/lib/calendarSync";
 import { AdvancedMLModelManager, toMLTasks } from "@/lib/ml-advanced";
+import { buildEmailDigest, openMailDigest } from "@/lib/emailAutomation";
 
 const priorityColor: Record<PersonalTaskPriority, string> = {
   low: "bg-blue-500/15 text-blue-600 border-blue-500/30",
@@ -177,6 +178,11 @@ export default function Schedule() {
 
   const handleSyncCalendar = () => {
     syncAllToCalendar(calendarExportTasks, { filename: "teamflow-tasks.ics" });
+  };
+
+  const handleMailPlan = () => {
+    const digest = buildEmailDigest(tasks, assigned);
+    openMailDigest(digest);
   };
 
   const submit = async () => {
@@ -411,39 +417,44 @@ export default function Schedule() {
         backTo="/dashboard"
         backLabel="Back to dashboard"
         actions={
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button><Plus className="h-4 w-4 mr-2" />New Task</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>New Personal Task</DialogTitle></DialogHeader>
-              <div className="space-y-3">
-                <Input placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-                <Textarea placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Schedule</label>
-                    <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground mb-1 block">Priority</label>
-                    <Select value={priority} onValueChange={(v) => setPriority(v as PersonalTaskPriority)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="low">Low</SelectItem>
-                        <SelectItem value="medium">Medium</SelectItem>
-                        <SelectItem value="high">High</SelectItem>
-                      </SelectContent>
-                    </Select>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={handleMailPlan}>
+              <Mail className="h-4 w-4 mr-2" />Mail my plan
+            </Button>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button><Plus className="h-4 w-4 mr-2" />New Task</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>New Personal Task</DialogTitle></DialogHeader>
+                <div className="space-y-3">
+                  <Input placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+                  <Textarea placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-1 block">Schedule</label>
+                      <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-1 block">Priority</label>
+                      <Select value={priority} onValueChange={(v) => setPriority(v as PersonalTaskPriority)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="low">Low</SelectItem>
+                          <SelectItem value="medium">Medium</SelectItem>
+                          <SelectItem value="high">High</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                <Button onClick={submit} disabled={!title.trim()}>Add Task</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                  <Button onClick={submit} disabled={!title.trim()}>Add Task</Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
         }
       />
 
