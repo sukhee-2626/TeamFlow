@@ -4,7 +4,7 @@ import { format, isToday, isTomorrow, isPast, isSameDay, isBefore, startOfDay, p
 import {
   CalendarDays, Calendar, Plus, Trash2, Loader2, CheckCircle2,
   Circle, Clock, Flag, Briefcase, ListTodo, KanbanSquare, ArrowLeftCircle, ArrowRightCircle,
-  GripVertical, Pencil, Settings2,
+  GripVertical, Pencil, Settings2, Lightbulb,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Calendar } from "@/components/ui/calendar";
+import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
 } from "@/components/ui/dialog";
@@ -36,6 +36,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppFooter } from "@/components/layout/AppFooter";
 import { syncAllToCalendar } from "@/lib/calendarSync";
+import { AdvancedMLModelManager, toMLTasks } from "@/lib/ml-advanced";
 
 const priorityColor: Record<PersonalTaskPriority, string> = {
   low: "bg-blue-500/15 text-blue-600 border-blue-500/30",
@@ -145,6 +146,12 @@ export default function Schedule() {
   const overdueCount = calendarItems.filter(item =>
     item.task.status !== "completed" && isBefore(startOfDay(item.date), startOfDay(currentTime))
   ).length;
+  
+  // ML-powered insights and automation features
+  const mlInsights = useMemo(() => {
+    if (tasks.length === 0 && assigned.length === 0) return [];
+    return AdvancedMLModelManager.getInsightsSync(toMLTasks(tasks, assigned)).slice(0, 3);
+  }, [tasks, assigned]);
 
   // All tasks (personal + assigned team tasks) formatted for calendar export.
   const calendarExportTasks = useMemo(() => [
@@ -247,15 +254,14 @@ export default function Schedule() {
     </Card>
   );
 
-  const Section = ({ title, items }: { title: string; items: PersonalTask[] }) =>
-    items.length === 0 ? null : (
-      <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide px-1">
-          {title} <span className="text-xs">({items.length})</span>
-        </h2>
-        <div className="space-y-2">{items.map(renderTask)}</div>
-      </div>
-    );
+  const Section = ({ title, items }: { title: string; items: PersonalTask[] }) => items.length === 0 ? null : (
+    <div className="space-y-2">
+      <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide px-1">
+        {title} <span className="text-xs">({items.length})</span>
+      </h2>
+      <div className="space-y-2">{items.map(renderTask)}</div>
+    </div>
+  );
 
   const KanbanCard = ({ t, prev, next }: { t: PersonalTask; prev?: PersonalStage; next?: PersonalStage }) => (
     <Card className="p-3 space-y-2 hover:shadow-md transition-shadow">
@@ -331,6 +337,36 @@ export default function Schedule() {
     );
   };
 
+  // ML Insights Card
+  const mlInsightsCard = useMemo(() => {
+    if (mlInsights.length === 0) return null;
+    return (
+      <Card className="p-4 bg-primary/5 border-primary/20 mb-6">
+        <div className="flex items-start gap-3">
+          <Lightbulb className="h-5 w-5 shrink-0 text-primary" />
+          <div className="flex-1">
+            <h3 className="font-semibold text-sm text-primary uppercase tracking-wide mb-2">AI Insights</h3>
+            <div className="space-y-2">
+              {mlInsights.map((insight) => (
+                <div key={insight.id} className="p-3 rounded-lg bg-secondary/5 border-secondary/20 text-sm">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <p className="font-medium">{insight.suggested_action}</p>
+                      <p className="text-xs text-muted-foreground">{insight.description}</p>
+                    </div>
+                    <span className={`text-xs rounded bg-primary/10 text-primary px-2 py-1 ${insight.confidence > 0.8 ? 'text-primary' : ''}`}>
+                      {Math.round(insight.confidence * 100)}% confidence
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Card>
+    );
+  }, [mlInsights]);
+
   return (
     <div className="flex min-h-screen flex-col bg-wallpaper page-transition">
       <AppHeader
@@ -401,6 +437,7 @@ export default function Schedule() {
             <div><p className="text-xs text-muted-foreground">Personal completed</p><p className="font-semibold">{tasks.filter(t => t.status === "completed").length}</p></div>
           </Card>
         </div>
+        {mlInsightsCard}
         <Tabs defaultValue="calendar">
           <TabsList className="mb-6 flex h-auto flex-wrap">
             <TabsTrigger value="calendar" className="gap-2">
@@ -481,7 +518,7 @@ export default function Schedule() {
           <TabsContent value="calendar">
             <div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
               <Card className="p-3 w-fit">
-                <Calendar
+                <CalendarComponent
                   mode="single"
                   selected={selectedDay}
                   onSelect={(d) => d && setSelectedDay(d)}
@@ -582,92 +619,6 @@ export default function Schedule() {
       </main>
 
       <AppFooter />
-
-      <Dialog open={manageOpen} onOpenChange={setManageOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>Customize workflow stages</DialogTitle></DialogHeader>
-          <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-            {stages.map((s) => {
-              const c = colorFor(s.color);
-              return (
-                <div key={s.id} className="flex items-center gap-2 rounded-lg border border-border p-2">
-                  <span className={`h-3 w-3 rounded-full ${c.dot}`} />
-                  <Input
-                    value={s.name}
-                    onChange={(e) => updateStage(s.id, { name: e.target.value })}
-                    className="h-8 flex-1"
-                  />
-                  <Select value={s.color} onValueChange={(v) => updateStage(s.id, { color: v })}>
-                    <SelectTrigger className="h-8 w-[110px]"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {STAGE_COLORS.map(col => (
-                        <SelectItem key={col.id} value={col.id}>
-                          <span className="flex items-center gap-2">
-                            <span className={`h-2 w-2 rounded-full ${col.dot}`} />{col.id}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    variant={s.is_done ? "default" : "outline"}
-                    size="sm"
-                    className="h-8 px-2"
-                    onClick={() => updateStage(s.id, { is_done: !s.is_done })}
-                    title="Marks tasks as completed"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className="h-8 w-8"
-                    onClick={() => {
-                      if (stages.length <= 1) return;
-                      if (confirm(`Delete "${s.name}"? Tasks in it will be unassigned from any stage.`)) {
-                        deleteStage(s.id);
-                      }
-                    }}
-                    disabled={stages.length <= 1}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-2 pt-2 border-t border-border">
-            <Input
-              placeholder="New stage name"
-              value={newStageName}
-              onChange={(e) => setNewStageName(e.target.value)}
-              className="h-9 flex-1"
-            />
-            <Select value={newStageColor} onValueChange={setNewStageColor}>
-              <SelectTrigger className="h-9 w-[110px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {STAGE_COLORS.map(col => (
-                  <SelectItem key={col.id} value={col.id}>
-                    <span className="flex items-center gap-2">
-                      <span className={`h-2 w-2 rounded-full ${col.dot}`} />{col.id}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              size="sm"
-              onClick={async () => {
-                if (!newStageName.trim()) return;
-                await createStage({ name: newStageName.trim(), color: newStageColor });
-                setNewStageName(""); setNewStageColor("slate");
-              }}
-              disabled={!newStageName.trim()}
-            >
-              <Plus className="h-4 w-4 mr-1" />Add
-            </Button>
-          </div>
-          <DialogFooter>
-            <Button onClick={() => setManageOpen(false)}>Done</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -3,7 +3,29 @@
  * Generates iCalendar (.ics) files and Google Calendar links for tasks.
  */
 
-import { format } from 'date-fns';
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description?: string;
+  start: Date;
+  end?: Date;
+  allDay?: boolean;
+  location?: string;
+  url?: string;
+}
+
+export interface TaskLike {
+  id: string;
+  title: string;
+  description?: string | null;
+  scheduled_at?: string | null;
+  deadline?: string | null;
+  status?: string;
+  priority?: string;
+  workspace?: { name: string } | null;
+  source?: 'personal' | 'team';
+  url?: string;
+}
 
 /**
  * Convert a task to a CalendarEvent.
@@ -16,7 +38,7 @@ export function taskToEvent(task: TaskLike): CalendarEvent | null {
   const start = new Date(dateStr);
   if (isNaN(start.getTime())) return null;
 
-  // Default 1-hour duration if no end time
+  // Default 1-hour duration
   const end = new Date(start.getTime() + 60 * 60 * 1000);
 
   const workspaceInfo = task.workspace ? ` • ${task.workspace.name}` : '';
@@ -46,12 +68,15 @@ export function taskToEvent(task: TaskLike): CalendarEvent | null {
  * Generate a full iCalendar (.ics) string from events.
  * Compatible with Google Calendar, Outlook, Apple Calendar, etc.
  */
-export function generateICS(events: CalendarEvent[], opts?: {
-  prodId?: string;
-  calName?: string;
-  calDescription?: string;
-  timeZone?: string;
-}): string {
+export function generateICS(
+  events: CalendarEvent[],
+  opts?: {
+    prodId?: string;
+    calName?: string;
+    calDescription?: string;
+    timeZone?: string;
+  }
+): string {
   const {
     prodId = '-//TeamFlow//Calendar Sync//EN',
     calName = 'TeamFlow Tasks',
@@ -59,8 +84,7 @@ export function generateICS(events: CalendarEvent[], opts?: {
     timeZone = 'UTC',
   } = opts ?? {};
 
-  const now = new Date();
-  const dtstamp = formatUTC(now);
+  const dtstamp = formatDateTime(new Date());
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -115,20 +139,19 @@ export function downloadICS(content: string, filename = 'teamflow-tasks.ics'): v
 
 /**
  * Generate a Google Calendar "Create Event" URL for a single event.
- * Opens in a new tab with pre-filled event details.
  */
 export function buildGoogleCalendarUrl(event: CalendarEvent): string {
+  const end = event.end ?? new Date(event.start.getTime() + 3600_000);
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: event.title,
-    dates: `${formatDateTime(event.start)}/${formatDateTime(event.end ?? new Date(event.start.getTime() + 3600_000))}`,
+    dates: `${formatDateTime(event.start)}/${formatDateTime(end)}`,
     details: event.description ?? '',
     location: event.location ?? '',
-    trp: 'true', // "true" shows in recipient's timezone
+    trp: 'true',
   });
   if (event.url) {
-    params.set('sprop', event.url);
-    params.set('sprop', 'name:TeamFlow');
+    params.set('sprop', `url:${event.url}`);
   }
   return `https://www.google.com/calendar/render?${params.toString()}`;
 }
@@ -142,13 +165,14 @@ export function openInGoogleCalendar(event: CalendarEvent): void {
 }
 
 /**
- * Generate an Outlook Calendar (Office 365) "Create Event" URL.
+ * Generate an Outlook Calendar "Create Event" URL.
  */
 export function buildOutlookCalendarUrl(event: CalendarEvent): string {
+  const end = event.end ?? new Date(event.start.getTime() + 3600_000);
   const params = new URLSearchParams({
     subject: event.title,
-    startdt: formatUTC(event.start),
-    enddt: formatUTC(event.end ?? new Date(event.start.getTime() + 3600_000)),
+    startdt: formatDateTime(event.start),
+    enddt: formatDateTime(end),
     body: event.description ?? '',
     location: event.location ?? '',
     allday: 'false',
@@ -160,15 +184,18 @@ export function buildOutlookCalendarUrl(event: CalendarEvent): string {
 }
 
 /**
- * Format a Date as an RFC 5545 iCal date-time string in UTC.
+ * Format a Date as an RFC 5545 iCal date-time string in UTC: YYYYMMDDTHHmmssZ
  */
-function formatDate(date: Date): string {
-  return format(date, "yyyyMMdd'T'HHmmss'Z'", { utc: true });
+function formatDateTime(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
+    `T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+  );
 }
 
 /**
  * Escape text for iCalendar format (RFC 5545).
- * Handles newlines, commas, semicolons, backslashes.
  */
 function escapeICSText(text: string): string {
   return text
@@ -181,7 +208,6 @@ function escapeICSText(text: string): string {
 
 /**
  * Convenience: Build ICS for all tasks at once and download.
- * Accepts mixed array of personal + team tasks.
  */
 export function syncAllToCalendar(
   tasks: TaskLike[],
