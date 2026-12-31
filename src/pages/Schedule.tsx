@@ -64,6 +64,8 @@ export default function Schedule() {
   const [manageOpen, setManageOpen] = useState(false);
   const [newStageName, setNewStageName] = useState("");
   const [newStageColor, setNewStageColor] = useState("slate");
+  const [trainingResult, setTrainingResult] = useState<import("@/lib/ml").ModelTrainingResult | null>(null);
+  const [isTraining, setIsTraining] = useState(false);
 
   useEffect(() => {
     const interval = window.setInterval(() => setCurrentTime(new Date()), 30_000);
@@ -337,35 +339,69 @@ export default function Schedule() {
     );
   };
 
+  const runLocalModel = async () => {
+    setIsTraining(true);
+    try {
+      const res = await AdvancedMLModelManager.trainModel(toMLTasks(tasks, assigned), {
+        epochs: 120,
+        batchSize: 32,
+      });
+      setTrainingResult(res);
+    } finally {
+      setIsTraining(false);
+    }
+  };
+
   // ML Insights Card
   const mlInsightsCard = useMemo(() => {
-    if (mlInsights.length === 0) return null;
     return (
       <Card className="p-4 bg-primary/5 border-primary/20 mb-6">
         <div className="flex items-start gap-3">
           <Lightbulb className="h-5 w-5 shrink-0 text-primary" />
           <div className="flex-1">
-            <h3 className="font-semibold text-sm text-primary uppercase tracking-wide mb-2">AI Insights</h3>
-            <div className="space-y-2">
-              {mlInsights.map((insight) => (
-                <div key={insight.id} className="p-3 rounded-lg bg-secondary/5 border-secondary/20 text-sm">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-medium">{insight.suggested_action}</p>
-                      <p className="text-xs text-muted-foreground">{insight.description}</p>
-                    </div>
-                    <span className={`text-xs rounded bg-primary/10 text-primary px-2 py-1 ${insight.confidence > 0.8 ? 'text-primary' : ''}`}>
-                      {Math.round(insight.confidence * 100)}% confidence
-                    </span>
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="font-semibold text-sm text-primary uppercase tracking-wide">AI Insights (Local ML)</h3>
+              <Button size="sm" variant="outline" onClick={runLocalModel} disabled={isTraining}>
+                {isTraining ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : null}
+                {isTraining ? "Training..." : "Train local model"}
+              </Button>
             </div>
+            {trainingResult && (
+              <div className="mb-3 flex flex-wrap gap-2 text-xs">
+                <Badge variant="secondary">Accuracy {(trainingResult.metrics.accuracy * 100).toFixed(0)}%</Badge>
+                <Badge variant="secondary">F1 {(trainingResult.metrics.f1_score * 100).toFixed(0)}%</Badge>
+                <Badge variant="secondary">Precision {(trainingResult.metrics.precision * 100).toFixed(0)}%</Badge>
+                <Badge variant="secondary">Recall {(trainingResult.metrics.recall * 100).toFixed(0)}%</Badge>
+                <Badge variant="secondary">Samples {trainingResult.metrics.samples_trained}</Badge>
+                <Badge variant="secondary">Model {trainingResult.modelVersion}</Badge>
+              </div>
+            )}
+            {mlInsights.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No insights yet. Add tasks with deadlines or schedules to get local ML suggestions.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {mlInsights.map((insight) => (
+                  <div key={insight.id} className="p-3 rounded-lg bg-secondary/5 border-secondary/20 text-sm">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="font-medium">{insight.suggested_action}</p>
+                        <p className="text-xs text-muted-foreground">{insight.description}</p>
+                      </div>
+                      <span className={`text-xs rounded bg-primary/10 text-primary px-2 py-1 ${insight.confidence > 0.8 ? 'text-primary' : ''}`}>
+                        {Math.round(insight.confidence * 100)}% confidence
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </Card>
     );
-  }, [mlInsights]);
+  }, [mlInsights, trainingResult, isTraining]);
 
   return (
     <div className="flex min-h-screen flex-col bg-wallpaper page-transition">
